@@ -15,16 +15,19 @@
 extern vars Settings;
 
 static char padBuf[4][256] __attribute__((aligned(64)));
-
 u32 old_pad[4];
 static int mtapGetConnectionCached;
-
 static int rapid_a[4] = { 0 };
 static int rapid_b[4] = { 0 };
+static char actAlign[4][6];
+static int actuators[4] = { 0 };
+static int rumble_timer[4] = { 0 };
 
 u8 exitgame = 0;
 u8 fdsswap = 0;
+
 static int NESButtons;
+
 static struct padButtonStatus buttons[4];
 
 extern void Ingame_Menu();
@@ -58,6 +61,7 @@ static int initializePad(int port, int slot)
     int ret;
     int modes;
     int i;
+    int idx;
 
     waitPadReady(port, slot);
 
@@ -90,6 +94,7 @@ static int initializePad(int port, int slot)
             break;
         i++;
     } while (i < modes);
+
     if (i >= modes) {
         printf("This is no Dual Shock controller\n");
         return 1;
@@ -104,8 +109,19 @@ static int initializePad(int port, int slot)
     }
 
     waitPadReady(port, slot);
-
     padSetMainMode(port, slot, PAD_MMODE_DUALSHOCK, PAD_MMODE_UNLOCK);
+
+    waitPadReady(port, slot);
+    idx = (mtapGetConnectionCached == 1) ? slot : port;
+    actuators[idx] = padInfoAct(port, slot, -1, 0);
+    if (actuators[idx] != 0) {
+        actAlign[idx][0] = 0; // small motor (0 or 1)
+        actAlign[idx][1] = 1; // large motor (0 - 255)
+        for (i = 2; i < 6; i++)
+            actAlign[idx][i] = 0xff;
+        waitPadReady(port, slot);
+        padSetActAlign(port, slot, actAlign[idx]);
+    }
 
     return 1;
 }
@@ -117,32 +133,30 @@ void setupPS2Pad()
     int slot = 0;
     int ret;
 
-    if ((ret = mtapGetConnection(0)) != 1) {
+    mtapGetConnectionCached = mtapGetConnection(0);
+    if (mtapGetConnectionCached != 1) {
         for (port = 0; port < 2; port++) {
             if ((ret = padPortOpen(port, slot, padBuf[port])) == 0) {
                 printf("padOpenPort failed: %d\n", ret);
-            }
-            else
+            } else
                 printf("padOpenPort success: %d\n", port);
+
             if (!initializePad(port, slot)) {
                 printf("pad initalization failed!\n");
-            }
-            else
+            } else
                 printf("pad initialization success!\n");
         }
-    }
-    else {
+    } else {
         printf("Multitap 1 connected\n");
         for (slot = 0; slot < 4; slot++) {
             if ((ret = padPortOpen(port, slot, padBuf[slot])) == 0) {
                 printf("padOpenPort failed: %d\n", ret);
-            }
-            else
+            } else
                 printf("padOpenPort success: %d\n", slot);
+
             if (!initializePad(port, slot)) {
                 printf("pad initalization failed!\n");
-            }
-            else
+            } else
                 printf("pad initialization success!\n");
         }
     }
@@ -172,6 +186,7 @@ static unsigned char Get_PS2Input(int mport)
         if (port == 1)
             break;
     }
+
     ret[mport] = padRead(port, slot, &buttons[mport]); // port, slot, buttons
     if (ret[mport] != 0) {
         paddata[mport] = 0xffff ^ buttons[mport].btns;
@@ -194,12 +209,10 @@ static unsigned char Get_PS2Input(int mport)
                 fdsswap ^= 1;
                 if (fdsswap) {
                     FCEUI_FDSEject();
-                }
-                else {
+                } else {
                     FCEUI_FDSInsert(0);
                 }
-            }
-            else if (GameInfo->type == GIT_VSUNI) {
+            } else if (GameInfo->type == GIT_VSUNI) {
                 FCEUI_VSUniCoin();
             }
         }
@@ -220,6 +233,7 @@ static unsigned char Get_PS2Input(int mport)
         if (paddata[mport] & Settings.PlayerInput[mport][8]) {
             P |= JOY_START;
         }
+
         // Analog
         if ((buttons[mport].mode >> 4) == 0x07) {
             if (buttons[mport].ljoy_h < 64)
@@ -231,6 +245,7 @@ static unsigned char Get_PS2Input(int mport)
             else if (buttons[mport].ljoy_v > 192)
                 P |= JOY_DOWN;
         }
+
         // Digital
         if (paddata[mport] & Settings.PlayerInput[mport][9]) {
             P |= JOY_UP;
@@ -244,6 +259,7 @@ static unsigned char Get_PS2Input(int mport)
         if (paddata[mport] & Settings.PlayerInput[mport][12]) {
             P |= JOY_RIGHT;
         }
+
         // Turbo A
         if (paddata[mport] & Settings.PlayerInput[mport][13]) {
             if (!rapid_a[mport]) {
@@ -254,6 +270,7 @@ static unsigned char Get_PS2Input(int mport)
         if (!(paddata[mport] & Settings.PlayerInput[mport][13]) && rapid_a[mport]) {
             rapid_a[mport] = 0;
         }
+
         // Turbo B
         if (paddata[mport] & Settings.PlayerInput[mport][14]) {
             if (!rapid_b[mport]) {
@@ -264,20 +281,40 @@ static unsigned char Get_PS2Input(int mport)
         if (!(paddata[mport] & Settings.PlayerInput[mport][14]) && rapid_b[mport]) {
             rapid_b[mport] = 0;
         }
-    }
 
+        // Tactile rumble on A / B press or Turbo A / B active
+        if (actuators[mport] != 0) {
+            int fire = (new_pad[mport] & Settings.PlayerInput[mport][5]) ||
+                       (new_pad[mport] & Settings.PlayerInput[mport][6]) ||
+                       ((paddata[mport] & Settings.PlayerInput[mport][13]) && !rapid_a[mport]) ||
+                       ((paddata[mport] & Settings.PlayerInput[mport][14]) && !rapid_b[mport]);
+
+            if (fire) {
+                rumble_timer[mport] = 3; // pulse length (~3 frames)
+            }
+
+            if (rumble_timer[mport] > 0) {
+                actAlign[mport][0] = 1;  // small motor ON (crisp tap)
+                actAlign[mport][1] = 90; // large motor gentle thump (0-255)
+                padSetActDirect(port, slot, actAlign[mport]);
+                rumble_timer[mport]--;
+            } else {
+                actAlign[mport][0] = 0;
+                actAlign[mport][1] = 0;
+                padSetActDirect(port, slot, actAlign[mport]);
+            }
+        }
+    }
     return P;
 }
 
 void Set_NESInput()
 {
     int attrib = 0;
-    
     mtapGetConnectionCached = mtapGetConnection(0);
     if (mtapGetConnectionCached != 1) {
         FCEUI_DisableFourScore(1);
-    }
-    else {
+    } else {
         FCEUI_DisableFourScore(0);
     }
     FCEUI_SetInput(0, SI_GAMEPAD, &NESButtons, attrib);
@@ -290,13 +327,13 @@ int Get_NESInput()
         exitgame = 0;
         return 1;
     }
-    
-    NESButtons  = ( Get_PS2Input(0) << 0); // First player
-    NESButtons |= ( Get_PS2Input(1) << 8); // Second player
-    if (mtapGetConnectionCached == 1) {
-        NESButtons |= ( Get_PS2Input(2) << 16); // Third player
-        NESButtons |= ( Get_PS2Input(3) << 24); // 4th player
-    }
 
+    NESButtons  = (Get_PS2Input(0) << 0); // First player
+    NESButtons |= (Get_PS2Input(1) << 8); // Second player
+
+    if (mtapGetConnectionCached == 1) {
+        NESButtons |= (Get_PS2Input(2) << 16); // Third player
+        NESButtons |= (Get_PS2Input(3) << 24); // 4th player
+    }
     return 0;
 }
