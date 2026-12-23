@@ -15,7 +15,3 @@ char *FCEU_MakeFName(int type, int id1, char *cd1);
 #define FCEUMKF_MOVIE  10
 #define FCEUMKF_NPTEMP  11
 #define FCEUCOPY_FAMI 12
-/* Long names used by earlier builds. Only used for reading. */
-#define FCEUMKF_STATE_OLD  13
-#define FCEUMKF_SAV_OLD  14
-#define FCEUMKF_FDS_OLD  15

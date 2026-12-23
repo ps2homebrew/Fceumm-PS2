@@ -76,25 +76,6 @@ static int asprintf(char **strp, const char *fmt, ...) {
 }
 #endif
 
-/* Strict 8.3 base name: up to 4 letters/digits of the ROM name + 4 hex digits
- * of its MD5. Long names hang the PS2 USB driver while saving. */
-static const char *ShortBase(void) {
-	static char out[9];
-	const char *p;
-	const char *md5 = md5_asciistr(GameInfo->MD5);
-	int n = 0, i;
-
-	for (p = FileBase; *p && n < 4; p++)
-		if ((*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))
-			out[n++] = *p;
-		else if (*p >= 'a' && *p <= 'z')
-			out[n++] = *p - 'a' + 'A';
-	for (i = 0; i < 4; i++)
-		out[n++] = (md5[i] >= 'a' && md5[i] <= 'f') ? md5[i] - 'a' + 'A' : md5[i];
-	out[n] = 0;
-	return out;
-}
-
 char *FCEU_MakeFName(int type, int id1, char *cd1) {
 	char *ret = 0;
 	struct stat tmpstat;
@@ -115,15 +96,19 @@ char *FCEU_MakeFName(int type, int id1, char *cd1) {
 		break;
 	case FCEUMKF_STATE:
 		if (odirs[FCEUIOD_STATE])
-			asprintf(&ret, "%s"PSS "%s.FC%d", odirs[FCEUIOD_STATE], ShortBase(), id1);
-		else
-			asprintf(&ret, "%s"PSS "fcs"PSS "%s.FC%d", BaseDirectory, ShortBase(), id1);
-		break;
-	case FCEUMKF_STATE_OLD:
-		if (odirs[FCEUIOD_STATE])
 			asprintf(&ret, "%s"PSS "%s.fc%d", odirs[FCEUIOD_STATE], FileBase, id1);
 		else
 			asprintf(&ret, "%s"PSS "fcs"PSS "%s.fc%d", BaseDirectory, FileBase, id1);
+		if (stat(ret, &tmpstat) == -1) {
+//          if(odirs[FCEUIOD_STATE])
+//           asprintf(&ret,"%s"PSS"%s.%s.fc%d",odirs[FCEUIOD_STATE],FileBase,md5_asciistr(GameInfo->MD5),id1);
+//          else
+//           asprintf(&ret,"%s"PSS"fcs"PSS"%s.%s.fc%d",BaseDirectory,FileBase,md5_asciistr(GameInfo->MD5),id1);
+			if (odirs[FCEUIOD_STATE])
+				asprintf(&ret, "%s"PSS "%s.fc%d", odirs[FCEUIOD_STATE], FileBase, id1);
+			else
+				asprintf(&ret, "%s"PSS "fcs"PSS "%s.fc%d", BaseDirectory, FileBase, id1);
+		}
 		break;
 	case FCEUMKF_SNAP:
 		if (FSettings.SnapName) {
@@ -140,23 +125,11 @@ char *FCEU_MakeFName(int type, int id1, char *cd1) {
 		break;
 	case FCEUMKF_FDS:
 		if (odirs[FCEUIOD_NV])
-			asprintf(&ret, "%s"PSS "%s.FDS", odirs[FCEUIOD_NV], ShortBase());
-		else
-			asprintf(&ret, "%s"PSS "sav"PSS "%s.FDS", BaseDirectory, ShortBase());
-		break;
-	case FCEUMKF_FDS_OLD:
-		if (odirs[FCEUIOD_NV])
 			asprintf(&ret, "%s"PSS "%s.%s.fds", odirs[FCEUIOD_NV], FileBase, md5_asciistr(GameInfo->MD5));
 		else
 			asprintf(&ret, "%s"PSS "sav"PSS "%s.%s.fds", BaseDirectory, FileBase, md5_asciistr(GameInfo->MD5));
 		break;
 	case FCEUMKF_SAV:
-		if (odirs[FCEUIOD_NV])
-			asprintf(&ret, "%s"PSS "%s.SAV", odirs[FCEUIOD_NV], ShortBase());
-		else
-			asprintf(&ret, "%s"PSS "sav"PSS "%s.SAV", BaseDirectory, ShortBase());
-		break;
-	case FCEUMKF_SAV_OLD:
 		if (odirs[FCEUIOD_NV])
 			asprintf(&ret, "%s"PSS "%s.%s", odirs[FCEUIOD_NV], FileBase, cd1);
 		else
