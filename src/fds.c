@@ -669,7 +669,13 @@ int FDSLoad(const char *name, FCEUFILE *fp) {
 			memcpy(diskdatao[x], diskdata[x], 65500);
 		}
 
-		if ((tp = FCEU_fopen(fn, 0, "rb", 0))) {
+		tp = FCEU_fopen(fn, 0, "rb", 0);
+		if (!tp) {
+			free(fn);
+			fn = FCEU_MakeFName(FCEUMKF_FDS_OLD, 0, 0);
+			tp = FCEU_fopen(fn, 0, "rb", 0);
+		}
+		if (tp) {
 			FCEU_printf("Disk was written. Auxillary FDS file open \"%s\".\n", fn);
 			FreeFDSMemory();
 			if (!SubLoad(tp)) {

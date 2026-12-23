@@ -545,6 +545,11 @@ void FCEU_LoadGameSave(CartInfo *LocalHWInfo) {
 
 		soot = FCEU_MakeFName(FCEUMKF_SAV, 0, "sav");
 		sp = FCEUD_UTF8fopen(soot, "rb");
+		if (sp == NULL) {
+			free(soot);
+			soot = FCEU_MakeFName(FCEUMKF_SAV_OLD, 0, "sav");
+			sp = FCEUD_UTF8fopen(soot, "rb");
+		}
 		if (sp != NULL) {
 			int x;
 			for (x = 0; x < 4; x++)
