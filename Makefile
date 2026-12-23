@@ -135,7 +135,7 @@ $(PS2_DIR)/irx/usbd_irx.c:
 	bin2c $(IRX_DIR)/usbd.irx $(PS2_DIR)/irx/usbd_irx.c usbd_irx
 
 $(PS2_DIR)/irx/usbhdfsd_irx.c:
-	bin2c $(IRX_DIR)/usbhdfsd.irx $(PS2_DIR)/irx/usbhdfsd_irx.c usbhdfsd_irx
+	bin2c ./usbhdfsd.irx $(PS2_DIR)/irx/usbhdfsd_irx.c usbhdfsd_irx
 
 ifeq ($(CDSUPPORT),1)
 $(PS2_DIR)/irx/cdvd_irx.c:
